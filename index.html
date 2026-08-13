@@ -1,0 +1,975 @@
+<title>Hookline — crochet pixel charts</title>
+<style>
+/* ---------- tokens ---------- */
+:root{
+  --bg:#FAF6F0; --panel:#FFFFFF; --panel2:#F1EAE1; --ink:#2B2622; --ink2:#6E645A;
+  --line:#E2D9CD; --accent:#B83A63; --accent-ink:#FFFFFF; --done:#3E7C74;
+  --gray-cell:#D8D2CA; --shadow:0 2px 10px rgba(43,38,34,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#211D19; --panel:#2B2621; --panel2:#352F29; --ink:#F0E9E1; --ink2:#A99C8F;
+    --line:#463E36; --accent:#D95F86; --accent-ink:#241318; --done:#5FA79D;
+    --gray-cell:#3A342E; --shadow:0 2px 10px rgba(0,0,0,.35);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#211D19; --panel:#2B2621; --panel2:#352F29; --ink:#F0E9E1; --ink2:#A99C8F;
+  --line:#463E36; --accent:#D95F86; --accent-ink:#241318; --done:#5FA79D;
+  --gray-cell:#3A342E; --shadow:0 2px 10px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box; margin:0}
+html,body{height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font:15px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
+  display:flex; flex-direction:column; overscroll-behavior:none;
+}
+h1,h2,h3,.disp{font-family:ui-rounded,"Segoe UI",system-ui,sans-serif}
+button{font:inherit; color:inherit; background:none; border:none; cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- top bar ---------- */
+header{
+  display:flex; align-items:center; gap:10px; padding:8px 12px;
+  background:var(--panel); border-bottom:1px solid var(--line); flex:none; flex-wrap:wrap;
+}
+header h1{font-size:17px; font-weight:700; letter-spacing:.2px}
+header h1 .yo{color:var(--accent)}
+#projName{
+  font:inherit; font-weight:600; color:var(--ink); background:transparent;
+  border:1px solid transparent; border-radius:8px; padding:4px 8px; min-width:60px; max-width:180px;
+}
+#projName:hover,#projName:focus{border-color:var(--line); background:var(--bg); outline:none}
+.modes{display:flex; background:var(--panel2); border-radius:10px; padding:3px; gap:2px; margin-left:auto}
+.modes button{padding:6px 14px; border-radius:8px; font-weight:600; color:var(--ink2)}
+.modes button[aria-pressed="true"]{background:var(--accent); color:var(--accent-ink)}
+.iconbtn{padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--panel); font-weight:600; color:var(--ink2)}
+.iconbtn:hover{color:var(--ink)}
+
+/* ---------- layout ---------- */
+main{flex:1; display:flex; min-height:0}
+#rail{
+  width:300px; flex:none; overflow-y:auto; padding:14px; background:var(--panel);
+  border-right:1px solid var(--line); display:flex; flex-direction:column; gap:16px;
+}
+#stage{flex:1; display:flex; flex-direction:column; min-width:0; min-height:0}
+#viewport{flex:1; overflow:auto; position:relative; touch-action:pan-x pan-y}
+#viewport.painting{touch-action:none}
+#chartWrap{padding:16px; width:max-content}
+#chart{display:block; box-shadow:var(--shadow); border-radius:4px}
+#empty{
+  position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:14px; text-align:center; padding:24px; color:var(--ink2);
+}
+#empty .disp{font-size:22px; color:var(--ink)}
+
+/* ---------- controls ---------- */
+.group{display:flex; flex-direction:column; gap:8px}
+.group>h3{font-size:12px; text-transform:uppercase; letter-spacing:.09em; color:var(--ink2)}
+.row{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.row label{color:var(--ink2); font-size:13px; min-width:74px}
+input[type=range]{flex:1; accent-color:var(--accent); min-width:80px}
+input[type=number]{
+  width:64px; font:inherit; color:var(--ink); background:var(--bg);
+  border:1px solid var(--line); border-radius:8px; padding:5px 7px;
+}
+.val{font-size:13px; color:var(--ink2); width:34px; text-align:right}
+.btn{
+  padding:8px 12px; border-radius:10px; border:1px solid var(--line);
+  background:var(--panel); font-weight:600;
+}
+.btn:hover{border-color:var(--ink2)}
+.btn.primary{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+.btn.small{padding:5px 10px; font-size:13px}
+.check{display:flex; align-items:center; gap:8px; font-size:13.5px; color:var(--ink2); cursor:pointer}
+.check input{accent-color:var(--accent); width:16px; height:16px}
+.hint{font-size:12.5px; color:var(--ink2); line-height:1.4}
+#sizeNote{font-size:13px; color:var(--ink2)}
+
+/* palette / legend */
+#legend{display:flex; flex-direction:column; gap:6px}
+.sw{
+  display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:10px;
+  border:1px solid transparent; text-align:left; width:100%;
+}
+.sw:hover{background:var(--panel2)}
+.sw.active{border-color:var(--accent)}
+.sw .chip{width:26px; height:26px; border-radius:7px; border:1px solid rgba(0,0,0,.18); flex:none; position:relative}
+.sw .chip input{position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer}
+.sw .nm{font-weight:600; font-size:13.5px}
+.sw .ct{margin-left:auto; font-size:12.5px; color:var(--ink2)}
+
+/* edit tools */
+.tools{display:grid; grid-template-columns:1fr 1fr; gap:6px}
+.tools .btn[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+
+/* ---------- follow bar ---------- */
+#followBar{
+  flex:none; display:none; flex-direction:column; gap:8px; padding:10px 12px 14px;
+  background:var(--panel); border-top:1px solid var(--line);
+}
+body[data-mode="follow"] #followBar{display:flex}
+#progressTrack{height:6px; border-radius:3px; background:var(--panel2); overflow:hidden}
+#progressFill{height:100%; width:0%; background:var(--done); border-radius:3px; transition:width .2s}
+#followInfo{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap}
+#followInfo .big{font-size:16px; font-weight:700}
+#followInfo .dir{color:var(--accent); font-weight:700}
+#followInfo .sub{color:var(--ink2); font-size:13px}
+#followBtns{display:flex; gap:8px; align-items:stretch}
+#followBtns .btn{padding:12px}
+#nextRun{
+  flex:1; display:flex; align-items:center; justify-content:center; gap:10px;
+  font-size:17px; font-weight:700; border-radius:12px;
+  background:var(--accent); border-color:var(--accent); color:var(--accent-ink);
+}
+#nextRun .chip{width:22px; height:22px; border-radius:6px; border:2px solid rgba(255,255,255,.7); flex:none}
+
+/* ---------- dialogs ---------- */
+dialog{
+  border:1px solid var(--line); border-radius:14px; background:var(--panel); color:var(--ink);
+  padding:18px; max-width:420px; width:calc(100vw - 40px); box-shadow:var(--shadow);
+}
+dialog::backdrop{background:rgba(30,25,20,.45)}
+dialog h2{font-size:16px; margin-bottom:12px}
+#projList{display:flex; flex-direction:column; gap:4px; max-height:50vh; overflow-y:auto}
+#projList .sw .nm{font-weight:600}
+#toast{
+  position:fixed; left:50%; bottom:86px; transform:translateX(-50%) translateY(20px);
+  background:var(--ink); color:var(--bg); padding:8px 16px; border-radius:10px;
+  font-size:13.5px; opacity:0; pointer-events:none; transition:all .25s; z-index:50;
+}
+#toast.show{opacity:1; transform:translateX(-50%)}
+
+/* ---------- responsive: phone = bottom sheet ---------- */
+#railToggle{display:none}
+@media (max-width:760px){
+  main{flex-direction:column}
+  #rail{
+    order:2; width:100%; border-right:none; border-top:1px solid var(--line);
+    max-height:46vh; overflow-y:auto; padding:12px;
+  }
+  body[data-mode="follow"] #rail{display:none}
+  #railToggle{display:block; margin-left:0}
+  #rail.hidden{display:none}
+  .modes button{padding:6px 10px}
+  header{gap:6px}
+}
+@media (prefers-reduced-motion: reduce){ *{transition:none !important} }
+
+/* ---------- print ---------- */
+#printArea{display:none}
+@media print{
+  header,main,#followBar,#toast{display:none !important}
+  #printArea{display:block; color:#000}
+  #printArea img{width:100%; image-rendering:pixelated}
+  #printArea .pl{display:flex; gap:8px; align-items:center; margin:4px 0; font-size:12px}
+  #printArea .pl b{display:inline-block; width:16px; height:16px; border:1px solid #000}
+}
+</style>
+
+<header>
+  <h1 class="disp">Hookline<span class="yo"> ●</span></h1>
+  <input id="projName" value="Untitled" aria-label="Project name" spellcheck="false">
+  <button class="iconbtn" id="btnProjects" title="My patterns">Patterns</button>
+  <button class="iconbtn" id="railToggle">Controls</button>
+  <nav class="modes" role="group" aria-label="Mode">
+    <button id="mCreate" aria-pressed="true">Create</button>
+    <button id="mEdit" aria-pressed="false">Edit</button>
+    <button id="mFollow" aria-pressed="false">Follow</button>
+  </nav>
+</header>
+
+<main>
+  <aside id="rail">
+    <!-- CREATE -->
+    <div class="group" data-for="create">
+      <h3>Image</h3>
+      <div class="row">
+        <button class="btn primary" id="btnUpload">Choose a photo</button>
+        <button class="btn" id="btnSample">Try a sample</button>
+        <input type="file" id="fileIn" accept="image/*" hidden>
+      </div>
+    </div>
+    <div class="group" data-for="create">
+      <h3>Grid size</h3>
+      <div class="row"><label for="inCols">Stitches</label><input type="number" id="inCols" class="num" min="8" max="220" value="60"><span class="hint">wide</span></div>
+      <div class="row"><label for="inRows">Rows</label><input type="number" id="inRows" class="num" min="8" max="300" value="60"><span class="hint">tall</span></div>
+      <label class="check"><input type="checkbox" id="inLock" checked> Match photo shape (sets rows for you)</label>
+      <label class="check"><input type="checkbox" id="inGauge" checked> Single-crochet gauge correction</label>
+      <div class="hint">Sc stitches are wider than tall, so a square chart crochets up short. This adds rows so the finished piece keeps the photo's shape.</div>
+      <div class="row"><label for="inRatio">Row height</label><input type="range" id="inRatio" min="60" max="100" value="75"><span class="val num" id="ratioVal">0.75</span></div>
+      <div id="sizeNote"></div>
+    </div>
+    <div class="group" data-for="create">
+      <h3>Colors</h3>
+      <div class="row"><label for="inK">Yarn colors</label><input type="range" id="inK" min="2" max="16" value="6"><span class="val num" id="kVal">6</span></div>
+      <div class="row"><label for="inB">Brightness</label><input type="range" id="inB" min="-100" max="100" value="0"><span class="val num" id="bVal">0</span></div>
+      <div class="row"><label for="inC">Contrast</label><input type="range" id="inC" min="-100" max="100" value="0"><span class="val num" id="cVal">0</span></div>
+      <div class="row"><label for="inS">Saturation</label><input type="range" id="inS" min="-100" max="100" value="0"><span class="val num" id="sVal">0</span></div>
+    </div>
+
+    <!-- EDIT -->
+    <div class="group" data-for="edit">
+      <h3>Tools</h3>
+      <div class="tools">
+        <button class="btn small" id="tPaint" aria-pressed="true">🖌 Paint</button>
+        <button class="btn small" id="tFill" aria-pressed="false">🪣 Fill</button>
+        <button class="btn small" id="tSwap" aria-pressed="false">♻ Swap color</button>
+        <button class="btn small" id="tPick" aria-pressed="false">💧 Pick</button>
+      </div>
+      <div class="row">
+        <button class="btn small" id="btnUndo">↩ Undo</button>
+        <button class="btn small" id="btnRedo">↪ Redo</button>
+      </div>
+      <div class="hint">Paint drags across stitches. Swap recolors every stitch of the tapped color to the selected yarn. Tap a swatch's chip to fine-tune its color.</div>
+    </div>
+
+    <!-- FOLLOW settings -->
+    <div class="group" data-for="follow">
+      <h3>Working direction</h3>
+      <label class="check"><input type="radio" name="side" id="sideR" checked> Row 1 starts at the right (right-handed)</label>
+      <label class="check"><input type="radio" name="side" id="sideL"> Row 1 starts at the left (left-handed)</label>
+      <button class="btn small" id="btnResetProg">Restart progress</button>
+      <div class="hint">Tap any stitch in the lit row to jump there. Space or ✔ marks the current color run done.</div>
+    </div>
+
+    <!-- ALWAYS -->
+    <div class="group" data-for="all">
+      <h3>Yarn legend</h3>
+      <div id="legend"></div>
+    </div>
+    <div class="group" data-for="all">
+      <h3>View</h3>
+      <div class="row"><label for="inZoom">Zoom</label><input type="range" id="inZoom" min="5" max="34" value="12"><button class="btn small" id="btnFit">Fit</button></div>
+      <label class="check"><input type="checkbox" id="inTrue"> Show true finished proportions</label>
+    </div>
+    <div class="group" data-for="all">
+      <h3>Export</h3>
+      <div class="row">
+        <button class="btn" id="btnPNG">Download PNG</button>
+        <button class="btn" id="btnPrint">Print / PDF</button>
+      </div>
+    </div>
+  </aside>
+
+  <section id="stage">
+    <div id="viewport">
+      <div id="chartWrap"><canvas id="chart" width="10" height="10"></canvas></div>
+      <div id="empty">
+        <div class="disp">Turn a photo into a crochet chart</div>
+        <div>Pick a photo (or try the sample), choose how many stitches wide,<br>and Hookline builds a numbered pixel chart you can edit and follow.</div>
+        <button class="btn primary" id="btnUpload2">Choose a photo</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer id="followBar">
+  <div id="progressTrack"><div id="progressFill"></div></div>
+  <div id="followInfo">
+    <span class="big num" id="fiRow">Row 1</span>
+    <span class="dir" id="fiDir">→</span>
+    <span class="sub num" id="fiRun"></span>
+    <span class="sub num" id="fiPct" style="margin-left:auto"></span>
+  </div>
+  <div id="followBtns">
+    <button class="btn" id="btnBack" title="Step back">↩</button>
+    <button id="nextRun" class="btn"><span class="chip" id="nrChip"></span><span id="nrText">Next</span></button>
+    <button class="btn" id="btnRowDone" title="Finish this row">Row ✔</button>
+  </div>
+</footer>
+
+<dialog id="dlgProjects">
+  <h2 class="disp">My patterns</h2>
+  <div id="projList"></div>
+  <div class="row" style="margin-top:12px; justify-content:flex-end">
+    <button class="btn" id="btnNewProj">＋ New pattern</button>
+    <button class="btn" id="btnCloseProj">Close</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status"></div>
+<div id="printArea"></div>
+
+<script>
+'use strict';
+/* =============== state =============== */
+const S = {
+  id: null, name: 'Untitled',
+  srcCanvas: null,           // full-res uploaded image (canvas)
+  cols: 60, rows: 60,
+  lockAspect: true, gaugeOn: true, ratio: 0.75,   // stitch height / width
+  k: 6, bright: 0, contrast: 0, sat: 0,
+  palette: [],               // [{r,g,b}]
+  grid: null,                // Uint8Array cols*rows, row 0 = top
+  edited: false,
+  mode: 'create', tool: 'paint', activeColor: 0,
+  undo: [], redo: [],
+  startSide: 'right',
+  pos: { wrow: 0, run: 0 },  // wrow 0 = bottom chart row (worked first)
+  cell: 12, trueProp: false,
+};
+const $ = id => document.getElementById(id);
+// storage can be unavailable (private browsing, data: URLs) — fall back to in-memory
+const store = (()=>{ try{ const t=window.localStorage; t.getItem('t'); return t; }
+  catch(e){ const m=new Map(); return { getItem:k=>m.has(k)?m.get(k):null, setItem:(k,v)=>m.set(k,String(v)), removeItem:k=>m.delete(k) }; } })();
+const chart = $('chart'), ctx = chart.getContext('2d');
+const MARG = { l: 30, r: 30, t: 22, b: 22 };
+let runsCache = null;        // per wrow: [{col0,col1,color,len}] in working order
+
+/* =============== small utils =============== */
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2200); }
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function debounce(fn,ms){ let h; return (...a)=>{ clearTimeout(h); h=setTimeout(()=>fn(...a),ms); }; }
+const luma = (r,g,b)=>0.2126*r+0.7152*g+0.0722*b;
+function hex(c){ return '#'+[c.r,c.g,c.b].map(v=>v.toString(16).padStart(2,'0')).join(''); }
+
+/* =============== sRGB <-> Lab =============== */
+function s2l(v){ v/=255; return v<=0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055,2.4); }
+function l2s(v){ v = v<=0.0031308 ? v*12.92 : 1.055*Math.pow(v,1/2.4)-0.055; return Math.max(0,Math.min(255,Math.round(v*255))); }
+function rgb2lab(r,g,b){
+  const R=s2l(r),G=s2l(g),B=s2l(b);
+  let x=(0.4124564*R+0.3575761*G+0.1804375*B)/0.95047,
+      y= 0.2126729*R+0.7151522*G+0.0721750*B,
+      z=(0.0193339*R+0.1191920*G+0.9503041*B)/1.08883;
+  const f=t=> t>0.008856 ? Math.cbrt(t) : (7.787*t+16/116);
+  x=f(x); y=f(y); z=f(z);
+  return [116*y-16, 500*(x-y), 200*(y-z)];
+}
+function lab2rgb(L,a,b){
+  const fy=(L+16)/116, fx=fy+a/500, fz=fy-b/200;
+  const fi=t=>{ const t3=t*t*t; return t3>0.008856 ? t3 : (t-16/116)/7.787; };
+  const x=fi(fx)*0.95047, y=fi(fy), z=fi(fz)*1.08883;
+  return {
+    r: l2s( 3.2404542*x-1.5371385*y-0.4985314*z),
+    g: l2s(-0.9692660*x+1.8760108*y+0.0415560*z),
+    b: l2s( 0.0556434*x-0.2040259*y+1.0572252*z)
+  };
+}
+
+/* =============== pipeline: image -> grid =============== */
+function autoRows(){
+  if(!S.srcCanvas) return;
+  const A = S.srcCanvas.height / S.srcCanvas.width;           // image aspect h/w
+  const r = S.gaugeOn ? S.ratio : 1;
+  S.rows = Math.max(8, Math.min(300, Math.round(S.cols * A / r)));
+  $('inRows').value = S.rows;
+}
+function samplePipeline(){
+  if(!S.srcCanvas) return;
+  const {cols, rows} = S;
+  // finished-piece aspect the chart will produce (1 unit per stitch wide, ratio per row tall)
+  const finA = (rows * (S.gaugeOn ? S.ratio : 1)) / cols;
+  const iw = S.srcCanvas.width, ih = S.srcCanvas.height;
+  // center cover-crop of the source to the finished aspect
+  let cw = iw, ch = iw * finA;
+  if(ch > ih){ ch = ih; cw = ih / finA; }
+  const cx = (iw-cw)/2, cy = (ih-ch)/2;
+  const off = document.createElement('canvas');
+  off.width = cols; off.height = rows;
+  const octx = off.getContext('2d', {willReadFrequently:true});
+  octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
+  octx.drawImage(S.srcCanvas, cx, cy, cw, ch, 0, 0, cols, rows);
+  const d = octx.getImageData(0,0,cols,rows).data;
+
+  // adjustments (per cell, before quantization)
+  const bAdd = S.bright*1.27;
+  const cv = S.contrast*2.55, cf = (259*(cv+255))/(255*(259-cv));
+  const sf = 1 + S.sat/100;
+  const n = cols*rows;
+  const rgb = new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    let r=d[i*4], g=d[i*4+1], b=d[i*4+2];
+    r=cf*(r-128)+128+bAdd; g=cf*(g-128)+128+bAdd; b=cf*(b-128)+128+bAdd;
+    const y=luma(r,g,b);
+    r=y+(r-y)*sf; g=y+(g-y)*sf; b=y+(b-y)*sf;
+    rgb[i*3]=Math.max(0,Math.min(255,r)); rgb[i*3+1]=Math.max(0,Math.min(255,g)); rgb[i*3+2]=Math.max(0,Math.min(255,b));
+  }
+  quantize(rgb, n);
+  S.edited = false;
+  invalidate(); render(); renderLegend(); save();
+}
+function quantize(rgb, n){
+  const k = Math.min(S.k, n);
+  const lab = new Float32Array(n*3);
+  for(let i=0;i<n;i++){ const l=rgb2lab(rgb[i*3],rgb[i*3+1],rgb[i*3+2]); lab[i*3]=l[0]; lab[i*3+1]=l[1]; lab[i*3+2]=l[2]; }
+  const rnd = mulberry32(42);
+  const cent = new Float32Array(k*3);
+  // k-means++ seeding
+  let first = (rnd()*n)|0;
+  cent.set(lab.subarray(first*3, first*3+3), 0);
+  const d2 = new Float32Array(n).fill(Infinity);
+  for(let c=1;c<k;c++){
+    let sum=0;
+    for(let i=0;i<n;i++){
+      const p=(c-1)*3, dl=lab[i*3]-cent[p], da=lab[i*3+1]-cent[p+1], db=lab[i*3+2]-cent[p+2];
+      const dd=dl*dl+da*da+db*db;
+      if(dd<d2[i]) d2[i]=dd;
+      sum+=d2[i];
+    }
+    let target=rnd()*sum, idx=0;
+    for(let i=0;i<n;i++){ target-=d2[i]; if(target<=0){ idx=i; break; } }
+    cent.set(lab.subarray(idx*3, idx*3+3), c*3);
+  }
+  const asg = new Uint8Array(n);
+  for(let it=0; it<16; it++){
+    let changed=false;
+    for(let i=0;i<n;i++){
+      let best=0, bd=Infinity;
+      for(let c=0;c<k;c++){
+        const dl=lab[i*3]-cent[c*3], da=lab[i*3+1]-cent[c*3+1], db=lab[i*3+2]-cent[c*3+2];
+        const dd=dl*dl+da*da+db*db;
+        if(dd<bd){ bd=dd; best=c; }
+      }
+      if(asg[i]!==best){ asg[i]=best; changed=true; }
+    }
+    const acc = new Float64Array(k*4);
+    for(let i=0;i<n;i++){ const c=asg[i]; acc[c*4]+=lab[i*3]; acc[c*4+1]+=lab[i*3+1]; acc[c*4+2]+=lab[i*3+2]; acc[c*4+3]++; }
+    for(let c=0;c<k;c++){
+      if(acc[c*4+3]>0){ cent[c*3]=acc[c*4]/acc[c*4+3]; cent[c*3+1]=acc[c*4+1]/acc[c*4+3]; cent[c*3+2]=acc[c*4+2]/acc[c*4+3]; }
+      else { const j=(rnd()*n)|0; cent.set(lab.subarray(j*3,j*3+3), c*3); changed=true; }
+    }
+    if(!changed) break;
+  }
+  // order palette dark -> light so legend numbering is stable and sensible
+  const order = [...Array(k).keys()].sort((a,b)=>cent[a*3]-cent[b*3]);
+  const remap = new Uint8Array(k);
+  order.forEach((c,i)=>remap[c]=i);
+  S.palette = order.map(c=>lab2rgb(cent[c*3],cent[c*3+1],cent[c*3+2]));
+  S.grid = new Uint8Array(n);
+  for(let i=0;i<n;i++) S.grid[i]=remap[asg[i]];
+  S.activeColor = 0;
+  S.pos = {wrow:0, run:0};
+}
+
+/* =============== runs (color stretches per worked row) =============== */
+function rowDirLtr(wrow){
+  // true if this row is worked left -> right on the chart
+  const firstRtl = S.startSide === 'right';
+  const odd = wrow % 2 === 0; // wrow 0 = row 1
+  return firstRtl ? !odd : odd;
+}
+function gridRowOf(wrow){ return S.rows - 1 - wrow; }
+function runsFor(wrow){
+  if(!runsCache) runsCache = new Array(S.rows).fill(null);
+  if(runsCache[wrow]) return runsCache[wrow];
+  const gr = gridRowOf(wrow), ltr = rowDirLtr(wrow), runs=[];
+  const cs = ltr ? 0 : S.cols-1, ce = ltr ? S.cols : -1, step = ltr?1:-1;
+  let cur=null;
+  for(let c=cs; c!==ce; c+=step){
+    const col = S.grid[gr*S.cols+c];
+    if(cur && cur.color===col){ cur.len++; cur.c1=c; }
+    else { cur={color:col, c0:c, c1:c, len:1}; runs.push(cur); }
+  }
+  runsCache[wrow]=runs;
+  return runs;
+}
+function invalidate(){ runsCache=null; }
+function totalDone(){
+  let done=0;
+  for(let w=0; w<S.pos.wrow; w++) done += S.cols;
+  const runs = runsFor(S.pos.wrow);
+  for(let i=0; i<S.pos.run && i<runs.length; i++) done += runs[i].len;
+  return done;
+}
+
+/* =============== rendering =============== */
+function cellH(){ return S.trueProp && S.gaugeOn ? S.cell*S.ratio : S.cell; }
+function render(){
+  if(!S.grid){ $('empty').style.display='flex'; return; }
+  $('empty').style.display='none';
+  const cw=S.cell, ch=cellH(), cols=S.cols, rows=S.rows;
+  const W = MARG.l+MARG.r+cols*cw, H = MARG.t+MARG.b+rows*ch;
+  const dpr = Math.min(window.devicePixelRatio||1, 2.5);
+  chart.width = Math.round(W*dpr); chart.height = Math.round(H*dpr);
+  chart.style.width = W+'px'; chart.style.height = H+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const css = getComputedStyle(document.documentElement);
+  const colBg = css.getPropertyValue('--panel').trim(), colLine = css.getPropertyValue('--line').trim(),
+        colInk2 = css.getPropertyValue('--ink2').trim(), colAcc = css.getPropertyValue('--accent').trim(),
+        colGray = css.getPropertyValue('--gray-cell').trim(), colDone = css.getPropertyValue('--done').trim();
+  ctx.fillStyle = colBg; ctx.fillRect(0,0,W,H);
+
+  const follow = S.mode==='follow';
+  const activeG = follow ? gridRowOf(S.pos.wrow) : -1;
+  const runs = follow ? runsFor(S.pos.wrow) : null;
+  const aRun = follow && runs[S.pos.run] ? runs[S.pos.run] : null;
+
+  for(let r=0;r<rows;r++){
+    const y = MARG.t + r*ch;
+    const isActive = r===activeG;
+    const isDoneRow = follow && (rows-1-r) < S.pos.wrow;
+    for(let c=0;c<cols;c++){
+      const p = S.palette[S.grid[r*cols+c]];
+      const x = MARG.l + c*cw;
+      if(follow && !isActive){
+        // grayscale everything outside the working row; done rows get a whisper of teal
+        const g = Math.round(luma(p.r,p.g,p.b));
+        const mix = isDoneRow ? 0.5 : 0.72;   // how far toward the neutral gray cell
+        ctx.fillStyle = `rgb(${g},${g},${g})`;
+        ctx.globalAlpha = 1;
+        ctx.fillRect(x,y,cw,ch);
+        ctx.fillStyle = isDoneRow ? colDone : colGray;
+        ctx.globalAlpha = isDoneRow ? 0.24 : mix;
+        ctx.fillRect(x,y,cw,ch);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.fillStyle = `rgb(${p.r},${p.g},${p.b})`;
+        ctx.fillRect(x,y,cw,ch);
+        if(follow && isActive && aRun){
+          const inDone = runIndexOfCol(runs, c) < S.pos.run;
+          if(inDone){ ctx.fillStyle='rgba(0,0,0,.34)'; ctx.fillRect(x,y,cw,ch); }
+        }
+      }
+    }
+  }
+  // grid lines
+  ctx.strokeStyle = colLine; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for(let c=0;c<=cols;c++){ const x=MARG.l+c*cw+.5; ctx.moveTo(x,MARG.t); ctx.lineTo(x,MARG.t+rows*ch); }
+  for(let r=0;r<=rows;r++){ const y=MARG.t+r*ch+.5; ctx.moveTo(MARG.l,y); ctx.lineTo(MARG.l+cols*cw,y); }
+  ctx.stroke();
+  // bold every 10 (columns from left, rows counted from the bottom like the chart numbers)
+  ctx.strokeStyle = colInk2; ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for(let c=0;c<=cols;c+=10){ const x=MARG.l+c*cw+.5; ctx.moveTo(x,MARG.t); ctx.lineTo(x,MARG.t+rows*ch); }
+  for(let rn=0;rn<=rows;rn+=10){ const y=MARG.t+(rows-rn)*ch+.5; ctx.moveTo(MARG.l,y); ctx.lineTo(MARG.l+cols*cw,y); }
+  ctx.stroke();
+  // numbers: columns top+bottom every 10; row number on the side the row STARTS from
+  ctx.fillStyle = colInk2; ctx.font = '10.5px system-ui'; ctx.textAlign='center';
+  for(let c=10;c<=cols;c+=10){
+    const x=MARG.l+c*cw - cw/2;
+    ctx.fillText(c, x, MARG.t-8); ctx.fillText(c, x, MARG.t+rows*ch+15);
+  }
+  const rowStep = ch<9 ? 5 : 1;
+  for(let w=0; w<rows; w+=rowStep){
+    const num=w+1, y=MARG.t+(rows-1-w)*ch + ch/2 + 3.5;
+    if(rowStep>1 && num%5!==0 && num!==1) continue;
+    const ltr = rowDirLtr(w);
+    ctx.textAlign = ltr ? 'right' : 'left';
+    const isCur = follow && w===S.pos.wrow;
+    ctx.fillStyle = isCur ? colAcc : colInk2;
+    if(isCur) ctx.font='bold 11px system-ui';
+    ctx.fillText(num, ltr ? MARG.l-5 : MARG.l+cols*cw+5, y);
+    if(isCur) ctx.font='10.5px system-ui';
+  }
+  // active run outline
+  if(aRun){
+    const lo=Math.min(aRun.c0,aRun.c1), y=MARG.t+activeG*ch;
+    ctx.strokeStyle=colAcc; ctx.lineWidth=3;
+    ctx.strokeRect(MARG.l+lo*cw-1.5, y-1.5, aRun.len*cw+3, ch+3);
+    // direction nib at the working end
+    ctx.fillStyle=colAcc;
+    const ltr=rowDirLtr(S.pos.wrow);
+    const nx = ltr ? MARG.l+lo*cw-1.5 : MARG.l+(lo+aRun.len)*cw+1.5;
+    ctx.beginPath();
+    ctx.moveTo(nx, y+ch/2);
+    ctx.lineTo(nx+(ltr?-6:6), y+ch/2-5);
+    ctx.lineTo(nx+(ltr?-6:6), y+ch/2+5);
+    ctx.fill();
+  }
+}
+function runIndexOfCol(runs, c){
+  for(let i=0;i<runs.length;i++){ const r=runs[i]; if(c>=Math.min(r.c0,r.c1) && c<=Math.max(r.c0,r.c1)) return i; }
+  return -1;
+}
+
+/* =============== legend =============== */
+function renderLegend(){
+  const el=$('legend'); el.innerHTML='';
+  if(!S.grid){ el.innerHTML='<div class="hint">No pattern yet.</div>'; return; }
+  const counts=new Array(S.palette.length).fill(0);
+  for(let i=0;i<S.grid.length;i++) counts[S.grid[i]]++;
+  S.palette.forEach((p,i)=>{
+    const b=document.createElement('button'); b.className='sw'+(S.mode==='edit'&&i===S.activeColor?' active':'');
+    b.innerHTML=`<span class="chip" style="background:${hex(p)}"><input type="color" value="${hex(p)}" aria-label="Adjust color ${i+1}"></span>
+      <span class="nm">Yarn ${i+1}</span><span class="ct num">${counts[i].toLocaleString()} sts</span>`;
+    b.addEventListener('click',e=>{
+      if(e.target.type==='color') return;
+      S.activeColor=i; renderLegend();
+      if(S.mode!=='edit') toast('Selected Yarn '+(i+1)+' — switch to Edit to paint');
+    });
+    b.querySelector('input').addEventListener('input',e=>{
+      const v=e.target.value;
+      S.palette[i]={r:parseInt(v.slice(1,3),16), g:parseInt(v.slice(3,5),16), b:parseInt(v.slice(5,7),16)};
+      render(); saveDeb();
+      e.target.parentElement.style.background=v;
+    });
+    el.appendChild(b);
+  });
+}
+
+/* =============== modes =============== */
+function setMode(m){
+  S.mode=m; document.body.dataset.mode=m;
+  ['create','edit','follow'].forEach(x=>$('m'+x[0].toUpperCase()+x.slice(1)).setAttribute('aria-pressed', x===m));
+  document.querySelectorAll('#rail .group').forEach(g=>{
+    const f=g.dataset.for;
+    g.style.display=(f==='all'||f===m)?'flex':'none';
+  });
+  $('viewport').classList.toggle('painting', m==='edit');
+  render(); renderLegend(); updateFollowUI(); save();
+  if(m==='follow') scrollToActive();
+}
+$('mCreate').onclick=()=>setMode('create');
+$('mEdit').onclick=()=>{ if(!S.grid){toast('Make a pattern first');return;} setMode('edit'); };
+$('mFollow').onclick=()=>{ if(!S.grid){toast('Make a pattern first');return;} setMode('follow'); };
+
+/* =============== follow logic =============== */
+function updateFollowUI(){
+  if(S.mode!=='follow'||!S.grid) return;
+  const runs=runsFor(S.pos.wrow);
+  if(S.pos.run>=runs.length) S.pos.run=Math.max(0,runs.length-1);
+  const run=runs[S.pos.run];
+  const ltr=rowDirLtr(S.pos.wrow);
+  $('fiRow').textContent=`Row ${S.pos.wrow+1} of ${S.rows}`;
+  $('fiDir').textContent= ltr?'work →':'← work';
+  $('fiRun').textContent=`run ${S.pos.run+1} of ${runs.length}`;
+  const total=S.cols*S.rows, done=totalDone();
+  $('fiPct').textContent=`${done.toLocaleString()} / ${total.toLocaleString()} sts · ${(100*done/total).toFixed(1)}%`;
+  $('progressFill').style.width=(100*done/total)+'%';
+  if(run){
+    const p=S.palette[run.color];
+    $('nrChip').style.background=hex(p);
+    $('nrText').textContent=`${run.len} × Yarn ${run.color+1} ✔`;
+  }
+}
+function advanceRun(){
+  const runs=runsFor(S.pos.wrow);
+  if(S.pos.run < runs.length-1){ S.pos.run++; }
+  else if(S.pos.wrow < S.rows-1){ S.pos.wrow++; S.pos.run=0; toast(`Row ${S.pos.wrow} done — nice!`); scrollToActive(); }
+  else { toast('🎉 Pattern complete!'); }
+  render(); updateFollowUI(); saveDeb();
+}
+function stepBack(){
+  if(S.pos.run>0) S.pos.run--;
+  else if(S.pos.wrow>0){ S.pos.wrow--; S.pos.run=runsFor(S.pos.wrow).length-1; scrollToActive(); }
+  render(); updateFollowUI(); saveDeb();
+}
+function rowDone(){
+  if(S.pos.wrow < S.rows-1){ S.pos.wrow++; S.pos.run=0; scrollToActive(); }
+  else { S.pos.run=runsFor(S.pos.wrow).length-1; toast('🎉 Pattern complete!'); }
+  render(); updateFollowUI(); saveDeb();
+}
+$('nextRun').onclick=advanceRun;
+$('btnBack').onclick=stepBack;
+$('btnRowDone').onclick=rowDone;
+$('btnResetProg').onclick=()=>{ if(confirm('Restart progress from row 1?')){ S.pos={wrow:0,run:0}; render(); updateFollowUI(); save(); } };
+$('sideR').onchange=$('sideL').onchange=()=>{
+  S.startSide=$('sideR').checked?'right':'left';
+  invalidate(); S.pos.run=0; render(); updateFollowUI(); save();
+};
+function scrollToActive(){
+  const vp=$('viewport');
+  const y=MARG.t+gridRowOf(S.pos.wrow)*cellH();
+  vp.scrollTo({top: Math.max(0, y-vp.clientHeight/2+16), behavior:'smooth'});
+}
+window.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA') return;
+  if(S.mode==='follow'){
+    if(e.key===' '||e.key==='Enter'||e.key==='ArrowRight'){ e.preventDefault(); advanceRun(); }
+    else if(e.key==='ArrowLeft'||e.key==='Backspace'){ e.preventDefault(); stepBack(); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); rowDone(); }
+  }
+  if(S.mode==='edit' && (e.ctrlKey||e.metaKey)){
+    if(e.key==='z'){ e.preventDefault(); doUndo(); }
+    if(e.key==='y'){ e.preventDefault(); doRedo(); }
+  }
+});
+
+/* =============== pointer: edit painting + follow jump =============== */
+function cellAt(ev){
+  const r=chart.getBoundingClientRect();
+  const x=ev.clientX-r.left-MARG.l, y=ev.clientY-r.top-MARG.t;
+  const c=Math.floor(x/S.cell), row=Math.floor(y/cellH());
+  if(c<0||c>=S.cols||row<0||row>=S.rows) return null;
+  return {c, r: row};
+}
+let painting=false, stroke=null;
+chart.addEventListener('pointerdown',ev=>{
+  if(!S.grid) return;
+  const cell=cellAt(ev); if(!cell) return;
+  if(S.mode==='follow'){
+    // tap a stitch in (or into) any row to jump position there
+    const w = S.rows-1-cell.r;
+    const runs0=runsFor(w);
+    const ri=runIndexOfCol(runs0,cell.c);
+    if(ri>=0){ S.pos={wrow:w, run:ri}; render(); updateFollowUI(); saveDeb(); }
+    return;
+  }
+  if(S.mode!=='edit') return;
+  ev.preventDefault(); chart.setPointerCapture(ev.pointerId);
+  const idx=cell.r*S.cols+cell.c, cur=S.grid[idx];
+  if(S.tool==='pick'){ S.activeColor=cur; renderLegend(); toast('Picked Yarn '+(cur+1)); return; }
+  if(S.tool==='swap'){
+    if(cur===S.activeColor) return;
+    const ch=[]; for(let i=0;i<S.grid.length;i++) if(S.grid[i]===cur){ ch.push([i,cur,S.activeColor]); S.grid[i]=S.activeColor; }
+    pushUndo(ch); afterEdit(); return;
+  }
+  if(S.tool==='fill'){
+    if(cur===S.activeColor) return;
+    const ch=[], stack=[idx], seen=new Set([idx]);
+    while(stack.length){
+      const i=stack.pop();
+      if(S.grid[i]!==cur) continue;
+      ch.push([i,cur,S.activeColor]); S.grid[i]=S.activeColor;
+      const r=(i/S.cols)|0, c=i%S.cols;
+      [[r-1,c],[r+1,c],[r,c-1],[r,c+1]].forEach(([rr,cc])=>{
+        if(rr>=0&&rr<S.rows&&cc>=0&&cc<S.cols){ const j=rr*S.cols+cc; if(!seen.has(j)){ seen.add(j); stack.push(j); } }
+      });
+    }
+    pushUndo(ch); afterEdit(); return;
+  }
+  // paint
+  painting=true; stroke=[];
+  paintCell(idx);
+});
+chart.addEventListener('pointermove',ev=>{
+  if(!painting) return;
+  const cell=cellAt(ev); if(!cell) return;
+  paintCell(cell.r*S.cols+cell.c);
+});
+window.addEventListener('pointerup',()=>{
+  if(painting && stroke && stroke.length) pushUndo(stroke);
+  painting=false; stroke=null;
+});
+function paintCell(idx){
+  if(S.grid[idx]===S.activeColor) return;
+  stroke.push([idx,S.grid[idx],S.activeColor]);
+  S.grid[idx]=S.activeColor;
+  afterEdit(false);
+}
+function afterEdit(pushed=true){
+  S.edited=true; invalidate(); render(); renderLegend(); saveDeb();
+}
+function pushUndo(ch){ if(!ch.length) return; S.undo.push(ch); if(S.undo.length>60) S.undo.shift(); S.redo=[]; }
+function doUndo(){ const ch=S.undo.pop(); if(!ch) return; ch.forEach(([i,o])=>S.grid[i]=o); S.redo.push(ch); afterEdit(); }
+function doRedo(){ const ch=S.redo.pop(); if(!ch) return; ch.forEach(([i,,nv])=>S.grid[i]=nv); S.undo.push(ch); afterEdit(); }
+$('btnUndo').onclick=doUndo; $('btnRedo').onclick=doRedo;
+[['tPaint','paint'],['tFill','fill'],['tSwap','swap'],['tPick','pick']].forEach(([id,t])=>{
+  $(id).onclick=()=>{ S.tool=t; ['tPaint','tFill','tSwap','tPick'].forEach(x=>$(x).setAttribute('aria-pressed', x===id)); };
+});
+
+/* =============== create controls =============== */
+function confirmRegen(){
+  return !S.edited || confirm('Re-generating will discard your hand edits on this pattern. Continue?');
+}
+const rerun = debounce(()=>{ samplePipeline(); }, 220);
+function bindRange(id, valId, key, cb){
+  $(id).addEventListener('input',e=>{
+    S[key]=+e.target.value;
+    if(valId) $(valId).textContent = key==='ratio' ? (S[key]/100).toFixed(2) : S[key];
+    if(cb) cb();
+  });
+}
+bindRange('inK','kVal','k',()=>{ if(confirmRegen()) rerun(); });
+bindRange('inB','bVal','bright',()=>{ if(confirmRegen()) rerun(); });
+bindRange('inC','cVal','contrast',()=>{ if(confirmRegen()) rerun(); });
+bindRange('inS','sVal','sat',()=>{ if(confirmRegen()) rerun(); });
+$('inRatio').addEventListener('input',e=>{
+  S.ratio=+e.target.value/100; $('ratioVal').textContent=S.ratio.toFixed(2);
+  if(S.lockAspect) autoRows();
+  sizeNote(); if(confirmRegen()) rerun();
+});
+$('inCols').addEventListener('change',e=>{
+  S.cols=Math.max(8,Math.min(220,+e.target.value||60)); e.target.value=S.cols;
+  if(S.lockAspect) autoRows();
+  sizeNote(); if(confirmRegen()) rerun();
+});
+$('inRows').addEventListener('change',e=>{
+  S.rows=Math.max(8,Math.min(300,+e.target.value||60)); e.target.value=S.rows;
+  S.lockAspect=false; $('inLock').checked=false;
+  sizeNote(); if(confirmRegen()) rerun();
+});
+$('inLock').addEventListener('change',e=>{ S.lockAspect=e.target.checked; if(S.lockAspect){ autoRows(); sizeNote(); if(confirmRegen()) rerun(); } });
+$('inGauge').addEventListener('change',e=>{
+  S.gaugeOn=e.target.checked;
+  $('inRatio').disabled=!S.gaugeOn;
+  if(S.lockAspect) autoRows();
+  sizeNote(); if(confirmRegen()) rerun();
+});
+function sizeNote(){
+  const r=S.gaugeOn?S.ratio:1;
+  $('sizeNote').textContent=`Chart: ${S.cols} sts × ${S.rows} rows · finished shape ≈ ${S.cols} × ${(S.rows*r).toFixed(0)} (stitch units)`;
+}
+
+/* =============== image loading =============== */
+function loadImageFile(file){
+  const url=URL.createObjectURL(file);
+  const img=new Image();
+  img.onload=()=>{
+    URL.revokeObjectURL(url);
+    const max=1600, sc=Math.min(1, max/Math.max(img.width,img.height));
+    const c=document.createElement('canvas');
+    c.width=Math.round(img.width*sc); c.height=Math.round(img.height*sc);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    S.srcCanvas=c;
+    if(S.lockAspect) autoRows();
+    sizeNote(); samplePipeline(); setMode('create');
+    toast('Chart generated — tweak colors or size, then Edit or Follow');
+  };
+  img.onerror=()=>toast('Could not read that image');
+  img.src=url;
+}
+$('btnUpload').onclick=$('btnUpload2').onclick=()=>$('fileIn').click();
+$('fileIn').addEventListener('change',e=>{ if(e.target.files[0]) loadImageFile(e.target.files[0]); e.target.value=''; });
+$('btnSample').onclick=()=>{
+  // procedural sample: strawberry on gingham — enough colors + runs to demo everything
+  const c=document.createElement('canvas'); c.width=c.height=320; const g=c.getContext('2d');
+  g.fillStyle='#fdf6ec'; g.fillRect(0,0,320,320);
+  g.fillStyle='rgba(180,205,225,.55)';
+  for(let i=0;i<320;i+=40){ g.fillRect(i,0,20,320); g.fillRect(0,i,320,20); }
+  g.fillStyle='#d23c50';
+  g.beginPath(); g.moveTo(160,290);
+  g.bezierCurveTo(60,220,55,130,120,110); g.bezierCurveTo(150,100,170,100,200,110);
+  g.bezierCurveTo(265,130,260,220,160,290); g.fill();
+  g.fillStyle='#f7e8b0';
+  for(let r=0;r<5;r++) for(let i=0;i<5;i++){
+    const x=105+i*28+(r%2)*14, y=140+r*28;
+    if(Math.hypot(x-160,y-195)<85) g.fillRect(x,y,7,10);
+  }
+  g.fillStyle='#3f8f4f';
+  [[-40,-8],[-15,-22],[12,-22],[38,-8]].forEach(([dx,dy])=>{
+    g.beginPath(); g.ellipse(160+dx,108+dy,20,11,Math.atan2(dy,dx)/2,0,7); g.fill();
+  });
+  S.srcCanvas=c;
+  if(S.lockAspect) autoRows();
+  sizeNote(); samplePipeline(); setMode('create');
+  toast('Sample loaded — this is what a finished chart looks like');
+};
+
+/* =============== zoom / view =============== */
+$('inZoom').addEventListener('input',e=>{ S.cell=+e.target.value; render(); });
+$('btnFit').onclick=()=>{
+  const vp=$('viewport');
+  const cell=Math.max(3, Math.floor((vp.clientWidth-MARG.l-MARG.r-34)/S.cols));
+  S.cell=Math.min(34,cell); $('inZoom').value=Math.max(5,Math.min(34,S.cell));
+  render();
+};
+$('inTrue').addEventListener('change',e=>{ S.trueProp=e.target.checked; render(); });
+$('railToggle').onclick=()=>$('rail').classList.toggle('hidden');
+
+/* =============== export =============== */
+function chartPNG(scale){
+  // re-render at fixed cell size for export, full color regardless of mode
+  const keep={cell:S.cell, mode:S.mode, trueProp:S.trueProp};
+  S.cell=scale; S.mode='create'; S.trueProp=false;
+  render();
+  const url=chart.toDataURL('image/png');
+  Object.assign(S,keep); render();
+  return url;
+}
+$('btnPNG').onclick=()=>{
+  if(!S.grid){toast('Nothing to export yet');return;}
+  const a=document.createElement('a');
+  a.href=chartPNG(Math.max(12, Math.min(24, Math.round(2200/S.cols))));
+  a.download=(S.name||'pattern').replace(/\s+/g,'_')+'_chart.png';
+  a.click(); toast('PNG downloaded');
+};
+$('btnPrint').onclick=()=>{
+  if(!S.grid){toast('Nothing to print yet');return;}
+  const counts=new Array(S.palette.length).fill(0);
+  for(let i=0;i<S.grid.length;i++) counts[S.grid[i]]++;
+  $('printArea').innerHTML=
+    `<h2>${S.name} — ${S.cols} sts × ${S.rows} rows</h2>`+
+    S.palette.map((p,i)=>`<div class="pl"><b style="background:${hex(p)}"></b> Yarn ${i+1} — ${counts[i].toLocaleString()} sts</div>`).join('')+
+    `<img src="${chartPNG(Math.max(12, Math.min(24, Math.round(2200/S.cols))))}" alt="chart">`;
+  window.print();
+};
+
+/* =============== persistence =============== */
+function b64(u8){ let s=''; for(let i=0;i<u8.length;i+=8192) s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192)); return btoa(s); }
+function unb64(s){ const bin=atob(s), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u; }
+function listProjects(){ try{ return JSON.parse(store.getItem('hookline.list')||'[]'); }catch(e){ return []; } }
+function save(){
+  if(!S.id) S.id='p'+Date.now().toString(36);
+  const rec={
+    v:1, name:S.name, cols:S.cols, rows:S.rows, lockAspect:S.lockAspect, gaugeOn:S.gaugeOn,
+    ratio:S.ratio, k:S.k, bright:S.bright, contrast:S.contrast, sat:S.sat,
+    palette:S.palette, grid:S.grid?b64(S.grid):null, edited:S.edited,
+    startSide:S.startSide, pos:S.pos, mode:S.mode,
+    src: S.srcCanvas ? S.srcCanvas.toDataURL('image/jpeg',0.82) : null,
+  };
+  try{
+    store.setItem('hookline.proj.'+S.id, JSON.stringify(rec));
+    const list=listProjects().filter(p=>p.id!==S.id);
+    list.unshift({id:S.id, name:S.name, updated:Date.now()});
+    store.setItem('hookline.list', JSON.stringify(list));
+    store.setItem('hookline.current', S.id);
+  }catch(e){
+    // storage full — drop the source image copy, keep the pattern
+    delete rec.src;
+    try{ store.setItem('hookline.proj.'+S.id, JSON.stringify(rec)); }
+    catch(e2){ toast('Browser storage is full — export a PNG to be safe'); }
+  }
+}
+const saveDeb=debounce(save,600);
+function load(id){
+  let rec; try{ rec=JSON.parse(store.getItem('hookline.proj.'+id)); }catch(e){}
+  if(!rec) return false;
+  S.id=id; S.name=rec.name; S.cols=rec.cols; S.rows=rec.rows;
+  S.lockAspect=rec.lockAspect; S.gaugeOn=rec.gaugeOn; S.ratio=rec.ratio;
+  S.k=rec.k; S.bright=rec.bright; S.contrast=rec.contrast; S.sat=rec.sat;
+  S.palette=rec.palette||[]; S.grid=rec.grid?unb64(rec.grid):null; S.edited=!!rec.edited;
+  S.startSide=rec.startSide||'right'; S.pos=rec.pos||{wrow:0,run:0};
+  S.undo=[]; S.redo=[]; invalidate();
+  $('projName').value=S.name;
+  $('inCols').value=S.cols; $('inRows').value=S.rows;
+  $('inLock').checked=S.lockAspect; $('inGauge').checked=S.gaugeOn;
+  $('inRatio').value=Math.round(S.ratio*100); $('ratioVal').textContent=S.ratio.toFixed(2);
+  $('inK').value=S.k; $('kVal').textContent=S.k;
+  $('inB').value=S.bright; $('bVal').textContent=S.bright;
+  $('inC').value=S.contrast; $('cVal').textContent=S.contrast;
+  $('inS').value=S.sat; $('sVal').textContent=S.sat;
+  ($('side'+(S.startSide==='right'?'R':'L'))).checked=true;
+  sizeNote();
+  if(rec.src){
+    const img=new Image();
+    img.onload=()=>{ const c=document.createElement('canvas'); c.width=img.width; c.height=img.height; c.getContext('2d').drawImage(img,0,0); S.srcCanvas=c; };
+    img.src=rec.src;
+  } else S.srcCanvas=null;
+  setMode(S.grid ? (rec.mode==='create'?'create':rec.mode||'create') : 'create');
+  renderLegend();
+  return true;
+}
+function newProject(){
+  Object.assign(S,{ id:null, name:'Untitled', srcCanvas:null, palette:[], grid:null, edited:false,
+    undo:[], redo:[], pos:{wrow:0,run:0}, activeColor:0 });
+  invalidate(); $('projName').value=S.name;
+  setMode('create'); render(); renderLegend(); sizeNote();
+}
+$('projName').addEventListener('change',e=>{ S.name=e.target.value.trim()||'Untitled'; e.target.value=S.name; save(); });
+
+/* projects dialog */
+$('btnProjects').onclick=()=>{ renderProjList(); $('dlgProjects').showModal(); };
+$('btnCloseProj').onclick=()=>$('dlgProjects').close();
+$('btnNewProj').onclick=()=>{ $('dlgProjects').close(); newProject(); };
+function renderProjList(){
+  const el=$('projList'); const list=listProjects();
+  el.innerHTML = list.length?'':'<div class="hint">No saved patterns yet.</div>';
+  list.forEach(p=>{
+    const row=document.createElement('div'); row.style.display='flex'; row.style.gap='4px';
+    const b=document.createElement('button'); b.className='sw';
+    b.innerHTML=`<span class="nm">${p.name}</span><span class="ct">${new Date(p.updated).toLocaleDateString()}</span>`;
+    b.onclick=()=>{ $('dlgProjects').close(); save(); load(p.id); };
+    const del=document.createElement('button'); del.className='btn small'; del.textContent='🗑';
+    del.title='Delete pattern';
+    del.onclick=()=>{
+      if(!confirm(`Delete “${p.name}”? This can’t be undone.`)) return;
+      store.removeItem('hookline.proj.'+p.id);
+      store.setItem('hookline.list', JSON.stringify(listProjects().filter(x=>x.id!==p.id)));
+      if(S.id===p.id) newProject();
+      renderProjList();
+    };
+    row.append(b,del); el.appendChild(row);
+  });
+}
+
+/* =============== boot =============== */
+$('inRatio').disabled=!S.gaugeOn;
+sizeNote();
+const cur=store.getItem('hookline.current');
+if(!(cur && load(cur))){ setMode('create'); renderLegend(); }
+window.addEventListener('resize', debounce(render,150));
+</script>
